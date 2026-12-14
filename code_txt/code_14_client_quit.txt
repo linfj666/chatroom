@@ -1,0 +1,50 @@
+// ============================================================
+// 代码截图 14：客户端断线与主动退出
+// 对应实验步骤 7；截图建议：在 Qt Creator 中打开下列文件，或直接对这段文字截图
+// ============================================================
+
+// ---- 文件：client/clientwindow.cpp    行 70-94    onDisconnected + onSocketError ----
+void ClientWindow::onDisconnected()
+{
+    if (!m_quitting)
+        appendText(QStringLiteral("系统：与服务器断开连接"));
+    else
+        appendText(QStringLiteral("系统：已退出聊天室"));
+
+    m_quitting = false;
+    ui->btnLogin->setEnabled(true);
+    ui->lblLoginStatus->setText(QStringLiteral("连接已断开"));
+    ui->userList->clear();
+    ui->stackedWidget->setCurrentWidget(ui->pageLogin);
+}
+
+void ClientWindow::onSocketError(QAbstractSocket::SocketError)
+{
+    if (m_quitting)
+        return;
+    if (ui->stackedWidget->currentWidget() != ui->pageLogin)
+        return;                       // 聊天中断线由 onDisconnected 统一提示
+
+    ui->btnLogin->setEnabled(true);
+    ui->lblLoginStatus->setText(QStringLiteral("连接失败：%1").arg(m_socket->errorString()));
+    QMessageBox::warning(this, QStringLiteral("连接失败"), m_socket->errorString());
+}
+
+// ---- 文件：client/clientwindow.cpp    行 201-217    onQuitClicked + closeEvent ----
+void ClientWindow::onQuitClicked()
+{
+    m_quitting = true;
+    if (m_socket->state() == QAbstractSocket::ConnectedState)
+        sendJson(Protocol::makeLogout(m_myName));
+    m_socket->disconnectFromHost();
+}
+
+void ClientWindow::closeEvent(QCloseEvent *event)
+{
+    if (m_socket->state() == QAbstractSocket::ConnectedState) {
+        sendJson(Protocol::makeLogout(m_myName));
+        m_socket->disconnectFromHost();
+        m_socket->waitForDisconnected(300);
+    }
+    QMainWindow::closeEvent(event);
+}

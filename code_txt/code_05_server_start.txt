@@ -1,0 +1,56 @@
+// ============================================================
+// 代码截图 05：服务器启动、停止与接受连接
+// 对应实验步骤 3；截图建议：在 Qt Creator 中打开下列文件，或直接对这段文字截图
+// ============================================================
+
+// ---- 文件：server/chatserver.cpp    行 91-121    start / stop ----
+bool ChatServer::start(quint16 port)
+{
+    if (m_server.isListening())
+        return true;
+    if (!m_server.listen(QHostAddress::Any, port)) {
+        log(QStringLiteral("监听失败：%1").arg(m_server.errorString()));
+        return false;
+    }
+    log(QStringLiteral("服务器已启动，端口 %1").arg(port));
+    return true;
+}
+
+void ChatServer::stop()
+{
+    if (!m_server.isListening() && m_clients.isEmpty())
+        return;
+    m_server.close();
+    const QList<Client *> clients = m_clients.values();
+    for (Client *c : clients) {
+        if (c->socket) {
+            c->socket->disconnect(this);   // 防止 disconnected 信号回调
+            c->socket->abort();
+            c->socket->deleteLater();
+        }
+        delete c;
+    }
+    m_clients.clear();
+    m_socketIds.clear();
+    emit onlineCountChanged(0);
+    log(QStringLiteral("服务器已停止"));
+}
+
+// ---- 文件：server/chatserver.cpp    行 143-159    onNewConnection ----
+void ChatServer::onNewConnection()
+{
+    while (m_server.hasPendingConnections()) {
+        QTcpSocket *socket = m_server.nextPendingConnection();
+        socket->setSocketOption(QAbstractSocket::LowDelayOption, 1);
+
+        Client *c = new Client;
+        c->peerId = QString::number(reinterpret_cast<quintptr>(socket));
+        c->socket = socket;
+        m_clients.insert(c->peerId, c);
+        m_socketIds.insert(socket, c->peerId);
+
+        connect(socket, &QTcpSocket::readyRead, this, &ChatServer::onReadyRead);
+        connect(socket, &QTcpSocket::disconnected, this, &ChatServer::onDisconnected);
+        log(QStringLiteral("新的用户连接上了"));
+    }
+}

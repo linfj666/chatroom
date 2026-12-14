@@ -1,0 +1,86 @@
+// ============================================================
+// 代码截图 06：线程池解析 JSON 并还原顺序
+// 对应实验步骤 5；截图建议：在 Qt Creator 中打开下列文件，或直接对这段文字截图
+// ============================================================
+
+// ---- 文件：server/chatserver.cpp    行 20-52    ParseTask（QRunnable，线程池任务） ----
+class ParseTask : public QRunnable
+{
+public:
+    ParseTask(ChatServer *server, const QString &peerId, int seq, const QByteArray &line)
+        : m_server(server), m_peerId(peerId), m_seq(seq), m_line(line)
+    {
+        setAutoDelete(true);
+    }
+
+    void run() override
+    {
+        QJsonParseError err{};
+        const QJsonDocument doc = QJsonDocument::fromJson(m_line, &err);
+        const bool ok = (err.error == QJsonParseError::NoError && doc.isObject());
+        const QJsonObject obj = ok ? doc.object() : QJsonObject();
+        if (m_server) {
+            QMetaObject::invokeMethod(m_server.data(), "onParsed", Qt::QueuedConnection,
+                                      Q_ARG(QString, m_peerId),
+                                      Q_ARG(int, m_seq),
+                                      Q_ARG(QJsonObject, obj),
+                                      Q_ARG(bool, ok),
+                                      Q_ARG(QString, err.errorString()));
+        }
+    }
+
+private:
+    QPointer<ChatServer> m_server;
+    QString m_peerId;
+    int m_seq = 0;
+    QByteArray m_line;
+};
+
+// ---------------------------------------------------------------------------
+
+// ---- 文件：server/chatserver.cpp    行 161-184    onReadyRead：切行后投递线程池 ----
+void ChatServer::onReadyRead()
+{
+    auto *socket = qobject_cast<QTcpSocket *>(sender());
+    if (!socket)
+        return;
+    const QString peerId = m_socketIds.value(socket);
+    Client *c = findClientByPeerId(peerId);
+    if (!c)
+        return;
+
+    c->buffer.append(socket->readAll());
+    for (;;) {
+        const int idx = c->buffer.indexOf('\n');
+        if (idx < 0)
+            break;
+        const QByteArray line = c->buffer.left(idx).trimmed();
+        c->buffer.remove(0, idx + 1);
+        if (line.isEmpty())
+            continue;
+        ++c->recvSeq;
+        // 交给线程池解析；主线程只负责接收与发送
+        QThreadPool::globalInstance()->start(new ParseTask(this, peerId, c->recvSeq, line));
+    }
+}
+
+// ---- 文件：server/chatserver.cpp    行 196-214    onParsed：按序还原 ----
+void ChatServer::onParsed(const QString &peerId, int seq, const QJsonObject &obj,
+                          bool ok, const QString &error)
+{
+    Client *c = findClientByPeerId(peerId);
+    if (!c)
+        return;                       // 客户端已经断开，丢弃迟到的解析结果
+    if (!ok) {
+        log(QStringLiteral("JSON 解析失败：%1").arg(error));
+        return;
+    }
+
+    c->pending.insert(seq, obj);
+    // 线程池并行解析可能乱序，这里按序号还原同一客户端的处理顺序
+    while (c->pending.contains(c->nextSeq)) {
+        const QJsonObject o = c->pending.take(c->nextSeq);
+        ++c->nextSeq;
+        processJson(c, o);
+    }
+}

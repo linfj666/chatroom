@@ -1,0 +1,48 @@
+// ============================================================
+// 代码截图 01：subdirs 工程与子工程配置
+// 对应实验步骤 1；截图建议：在 Qt Creator 中打开下列文件，或直接对这段文字截图
+// ============================================================
+
+// ---- 文件：chatroom.pro    行 1-3    顶层 subdirs 工程 ----
+TEMPLATE = subdirs
+SUBDIRS = server client
+
+// ---- 文件：server/server.pro    行 1-25    服务器子工程 ----
+QT += core gui widgets network
+CONFIG += c++17
+TEMPLATE = app
+TARGET = server
+
+INCLUDEPATH += ../common
+
+SOURCES += \
+    main.cpp \
+    serverwindow.cpp \
+    chatserver.cpp \
+    messageworker.cpp \
+    logthread.cpp
+
+HEADERS += \
+    serverwindow.h \
+    chatserver.h \
+    messageworker.h \
+    logthread.h
+
+FORMS += serverwindow.ui
+
+// ---- 文件：client/client.pro    行 1-17    客户端子工程 ----
+QT += core gui widgets network
+CONFIG += c++17
+TEMPLATE = app
+TARGET = client
+
+INCLUDEPATH += ../common
+
+SOURCES += \
+    main.cpp \
+    clientwindow.cpp
+
+HEADERS += \
+    clientwindow.h
+
+FORMS += clientwindow.ui

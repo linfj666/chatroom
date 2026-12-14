@@ -1,0 +1,49 @@
+// ============================================================
+// 代码截图 09：客户端退出与用户列表维护
+// 对应实验步骤 7；截图建议：在 Qt Creator 中打开下列文件，或直接对这段文字截图
+// ============================================================
+
+// ---- 文件：server/chatserver.cpp    行 186-194    onDisconnected ----
+void ChatServer::onDisconnected()
+{
+    auto *socket = qobject_cast<QTcpSocket *>(sender());
+    if (!socket)
+        return;
+    Client *c = findClientByPeerId(m_socketIds.value(socket));
+    if (c)
+        handleDisconnect(c);
+}
+
+// ---- 文件：server/chatserver.cpp    行 330-349    handleDisconnect ----
+void ChatServer::handleDisconnect(Client *client)
+{
+    const QString name = client->username;
+    const QString peerId = client->peerId;
+    m_clients.remove(peerId);
+    if (client->socket) {
+        m_socketIds.remove(client->socket);
+        client->socket->disconnect(this);
+        client->socket->deleteLater();
+    }
+    delete client;
+
+    if (!name.isEmpty()) {
+        log(QStringLiteral("用户 %1 断开连接").arg(name));
+        broadcastJson(QJsonObject{{QStringLiteral("type"), QStringLiteral("leave")},
+                                  {QStringLiteral("username"), name}});
+        broadcastUserList();
+        emit onlineCountChanged(onlineCount());
+    }
+}
+
+// ---- 文件：server/chatserver.cpp    行 367-376    broadcastUserList ----
+void ChatServer::broadcastUserList()
+{
+    QStringList users;
+    for (Client *c : m_clients) {
+        if (!c->username.isEmpty())
+            users << c->username;
+    }
+    users.sort();
+    broadcastJson(Protocol::makeUserList(users));
+}

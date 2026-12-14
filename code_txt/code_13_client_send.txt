@@ -1,0 +1,37 @@
+// ============================================================
+// 代码截图 13：客户端发送消息与私聊
+// 对应实验步骤 4；截图建议：在 Qt Creator 中打开下列文件，或直接对这段文字截图
+// ============================================================
+
+// ---- 文件：client/clientwindow.cpp    行 169-199    onSendClicked ----
+void ClientWindow::onSendClicked()
+{
+    if (ui->stackedWidget->currentWidget() != ui->pageChat)
+        return;
+    const QString text = ui->inputEdit->text().trimmed();
+    if (text.isEmpty())
+        return;
+    if (m_socket->state() != QAbstractSocket::ConnectedState)
+        return;
+
+    QString to;
+    if (ui->chkPrivate->isChecked()) {
+        QListWidgetItem *item = ui->userList->currentItem();
+        if (!item) {
+            QMessageBox::information(this, QStringLiteral("提示"),
+                                     QStringLiteral("请先在右侧选择要私聊的用户"));
+            return;
+        }
+        to = item->text();
+        if (to.endsWith(QLatin1Char('*')))
+            to.chop(1);
+        if (to == m_myName) {
+            QMessageBox::warning(this, QStringLiteral("提示"), QStringLiteral("不能私聊自己"));
+            return;
+        }
+    }
+
+    sendJson(Protocol::makeMessage(text, to));
+    ui->inputEdit->clear();
+    ui->inputEdit->setFocus();
+}

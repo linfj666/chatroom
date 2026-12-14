@@ -1,0 +1,48 @@
+// ============================================================
+// 代码截图 08：服务器转发：广播与私聊
+// 对应实验步骤 5；截图建议：在 Qt Creator 中打开下列文件，或直接对这段文字截图
+// ============================================================
+
+// ---- 文件：server/chatserver.cpp    行 287-328    handleMessage ----
+void ChatServer::handleMessage(Client *client, const QJsonObject &obj)
+{
+    if (client->username.isEmpty()) {
+        sendJson(client->peerId, Protocol::makeError(QStringLiteral("请先登录")));
+        return;
+    }
+    const QString text = obj.value(QStringLiteral("text")).toString();
+    if (text.isEmpty())
+        return;
+    const QString to = obj.value(QStringLiteral("to")).toString().trimmed();
+
+    if (!to.isEmpty()) {                    // 私聊：由服务器中转，只发给目标和自己
+        Client *target = findClientByUsername(to);
+        if (!target) {
+            sendJson(client->peerId,
+                     Protocol::makeError(QStringLiteral("用户 %1 不在线").arg(to)));
+            log(QStringLiteral("私聊失败：%1 不在线").arg(to));
+            return;
+        }
+        const QJsonObject msg{{QStringLiteral("type"), QStringLiteral("private")},
+                              {QStringLiteral("sender"), client->username},
+                              {QStringLiteral("to"), to},
+                              {QStringLiteral("text"), text}};
+        sendJson(target->peerId, msg);
+        if (target != client)
+            sendJson(client->peerId, msg);
+        log(QStringLiteral("private %1 -> %2 : %3").arg(client->username, to, text));
+        return;
+    }
+
+    const QJsonObject msg{{QStringLiteral("type"), QStringLiteral("message")},
+                          {QStringLiteral("sender"), client->username},
+                          {QStringLiteral("text"), text}};
+    log(QStringLiteral("broadcast received"));
+    for (Client *c : m_clients) {
+        if (c->username.isEmpty())
+            continue;
+        sendJson(c->peerId, msg);
+        log(QStringLiteral("Sending to %1 - %2")
+                .arg(c->username, QString::fromUtf8(QJsonDocument(msg).toJson(QJsonDocument::Compact))));
+    }
+}

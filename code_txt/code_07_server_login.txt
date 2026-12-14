@@ -1,0 +1,49 @@
+// ============================================================
+// 代码截图 07：服务器解析 JSON：登录
+// 对应实验步骤 5；截图建议：在 Qt Creator 中打开下列文件，或直接对这段文字截图
+// ============================================================
+
+// ---- 文件：server/chatserver.cpp    行 243-285    processJson + handleLogin ----
+void ChatServer::processJson(Client *client, const QJsonObject &obj)
+{
+    const QString type = obj.value(QStringLiteral("type")).toString();
+    log(QStringLiteral("JSON received: %1")
+            .arg(QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact))));
+
+    if (type == QLatin1String("login")) {
+        handleLogin(client, obj);
+    } else if (type == QLatin1String("message")) {
+        handleMessage(client, obj);
+    } else if (type == QLatin1String("logout")) {
+        client->socket->disconnectFromHost();
+    } else {
+        log(QStringLiteral("未知的 JSON 类型：%1").arg(type));
+    }
+}
+
+void ChatServer::handleLogin(Client *client, const QJsonObject &obj)
+{
+    const QString name = obj.value(QStringLiteral("username")).toString().trimmed();
+    if (name.isEmpty() || name.length() > 20) {
+        sendJson(client->peerId, Protocol::makeError(QStringLiteral("昵称不能为空且不超过 20 个字符")));
+        return;
+    }
+    if (!client->username.isEmpty()) {
+        sendJson(client->peerId, Protocol::makeError(QStringLiteral("你已经在聊天室里了")));
+        return;
+    }
+    if (findClientByUsername(name)) {
+        log(QStringLiteral("登录失败：昵称 %1 已被占用").arg(name));
+        sendJson(client->peerId, Protocol::makeError(QStringLiteral("昵称 %1 已被占用").arg(name)));
+        return;
+    }
+
+    client->username = name;
+    sendJson(client->peerId, QJsonObject{{QStringLiteral("type"), QStringLiteral("login_ok")},
+                                         {QStringLiteral("username"), name}});
+    log(QStringLiteral("用户 %1 登录成功").arg(name));
+    broadcastJson(QJsonObject{{QStringLiteral("type"), QStringLiteral("newuser")},
+                              {QStringLiteral("username"), name}});
+    broadcastUserList();
+    emit onlineCountChanged(onlineCount());
+}

@@ -1,0 +1,55 @@
+// ============================================================
+// 代码截图 02：窗口类的槽函数原型
+// 对应实验步骤 2；截图建议：在 Qt Creator 中打开下列文件，或直接对这段文字截图
+// ============================================================
+
+// ---- 文件：server/serverwindow.h    行 12-27    ServerWindow 的 slots ----
+class ServerWindow : public QMainWindow
+{
+    Q_OBJECT
+public:
+    explicit ServerWindow(QWidget *parent = nullptr);
+    ~ServerWindow() override;
+
+private slots:
+    void onStartStopClicked();
+    void onLogMessage(const QString &line);
+    void onOnlineCountChanged(int count);
+
+private:
+    Ui::ServerWindow *ui;
+    ChatServer *m_server = nullptr;
+};
+
+// ---- 文件：client/clientwindow.h    行 16-46    ClientWindow 的 slots ----
+class ClientWindow : public QMainWindow
+{
+    Q_OBJECT
+public:
+    explicit ClientWindow(QWidget *parent = nullptr);
+    ~ClientWindow() override;
+
+protected:
+    void closeEvent(QCloseEvent *event) override;
+
+private slots:
+    void onLoginClicked();
+    void onConnected();
+    void onDisconnected();
+    void onReadyRead();
+    void onSocketError(QAbstractSocket::SocketError error);
+    void onSendClicked();
+    void onQuitClicked();
+
+private:
+    void processLine(const QByteArray &line);
+    void processJson(const QJsonObject &obj);
+    void sendJson(const QJsonObject &obj);
+    void appendText(const QString &text);
+
+    Ui::ClientWindow *ui;
+    QTcpSocket *m_socket = nullptr;
+    QByteArray m_buffer;
+    QString m_myName;
+    bool m_quitting = false;
+};

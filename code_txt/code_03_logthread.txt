@@ -1,0 +1,74 @@
+// ============================================================
+// 代码截图 03：QThread 子类：异步写日志
+// 对应实验步骤 2；截图建议：在 Qt Creator 中打开下列文件，或直接对这段文字截图
+// ============================================================
+
+// ---- 文件：server/logthread.h    行 11-29    LogThread 类声明 ----
+class LogThread : public QThread
+{
+    Q_OBJECT
+public:
+    explicit LogThread(QObject *parent = nullptr);
+    ~LogThread() override;
+
+    void enqueue(const QString &line);   // 线程安全：主线程调用，子线程消费
+    void stop();
+
+signals:
+    void logWritten(const QString &line);
+
+protected:
+    void run() override;
+
+private:
+    QMutex m_mutex;
+    QWaitCondition m_cond;
+
+// ---- 文件：server/logthread.cpp    行 21-67    enqueue / stop / run ----
+void LogThread::enqueue(const QString &line)
+{
+    QMutexLocker locker(&m_mutex);
+    m_queue.enqueue(line);
+    m_cond.wakeOne();
+}
+
+void LogThread::stop()
+{
+    {
+        QMutexLocker locker(&m_mutex);
+        m_running = false;
+        m_cond.wakeAll();
+    }
+    if (isRunning())
+        wait();
+}
+
+void LogThread::run()
+{
+    QDir dir(QCoreApplication::applicationDirPath() + QStringLiteral("/logs"));
+    dir.mkpath(QStringLiteral("."));
+    const QString path = dir.filePath(
+        QStringLiteral("server_") + QDate::currentDate().toString(QStringLiteral("yyyyMMdd"))
+        + QStringLiteral(".log"));
+
+    QFile file(path);
+    file.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text);
+    QTextStream out(&file);
+
+    for (;;) {
+        QString line;
+        {
+            QMutexLocker locker(&m_mutex);
+            while (m_queue.isEmpty() && m_running)
+                m_cond.wait(&m_mutex);
+            if (m_queue.isEmpty() && !m_running)
+                break;
+            line = m_queue.dequeue();
+        }
+        out << QDateTime::currentDateTime().toString(QStringLiteral("hh:mm:ss.zzz "))
+            << line << '\n';
+        out.flush();
+        emit logWritten(line);
+    }
+    file.close();
+}

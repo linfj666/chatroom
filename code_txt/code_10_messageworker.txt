@@ -1,0 +1,32 @@
+// ============================================================
+// 代码截图 10：moveToThread 工作线程：JSON 编码
+// 对应实验步骤 5；截图建议：在 Qt Creator 中打开下列文件，或直接对这段文字截图
+// ============================================================
+
+// ---- 文件：server/messageworker.h    行 10-22    MessageWorker 类声明 ----
+class MessageWorker : public QObject
+{
+    Q_OBJECT
+public:
+    explicit MessageWorker(QObject *parent = nullptr);
+
+public slots:
+    void encode(const QString &peerId, const QJsonObject &obj);
+
+signals:
+    void encoded(const QString &peerId, const QByteArray &data);
+};
+
+
+// ---- 文件：server/messageworker.cpp    行 5-15    encode 槽函数 ----
+MessageWorker::MessageWorker(QObject *parent)
+    : QObject(parent)
+{
+}
+
+void MessageWorker::encode(const QString &peerId, const QJsonObject &obj)
+{
+    QByteArray data = QJsonDocument(obj).toJson(QJsonDocument::Compact);
+    data.append('\n');
+    emit encoded(peerId, data);
+}

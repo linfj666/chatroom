@@ -1,0 +1,59 @@
+// ============================================================
+// 代码截图 11：客户端连接与登录
+// 对应实验步骤 4；截图建议：在 Qt Creator 中打开下列文件，或直接对这段文字截图
+// ============================================================
+
+// ---- 文件：client/clientwindow.cpp    行 17-69    构造函数、onLoginClicked、onConnected ----
+ClientWindow::ClientWindow(QWidget *parent)
+    : QMainWindow(parent)
+    , ui(new Ui::ClientWindow)
+{
+    ui->setupUi(this);
+    ui->stackedWidget->setCurrentWidget(ui->pageLogin);
+    ui->lblLoginStatus->setText(QStringLiteral("未连接"));
+
+    m_socket = new QTcpSocket(this);
+    connect(m_socket, &QTcpSocket::connected, this, &ClientWindow::onConnected);
+    connect(m_socket, &QTcpSocket::disconnected, this, &ClientWindow::onDisconnected);
+    connect(m_socket, &QTcpSocket::readyRead, this, &ClientWindow::onReadyRead);
+    connect(m_socket, &QAbstractSocket::errorOccurred, this, &ClientWindow::onSocketError);
+
+    connect(ui->btnLogin, &QPushButton::clicked, this, &ClientWindow::onLoginClicked);
+    connect(ui->btnSend, &QPushButton::clicked, this, &ClientWindow::onSendClicked);
+    connect(ui->btnQuit, &QPushButton::clicked, this, &ClientWindow::onQuitClicked);
+    connect(ui->inputEdit, &QLineEdit::returnPressed, this, &ClientWindow::onSendClicked);
+}
+
+ClientWindow::~ClientWindow()
+{
+    delete ui;
+}
+
+void ClientWindow::onLoginClicked()
+{
+    const QString name = ui->nameEdit->text().trimmed();
+    if (name.isEmpty()) {
+        QMessageBox::warning(this, QStringLiteral("提示"), QStringLiteral("昵称不能为空"));
+        return;
+    }
+    const QString host = ui->ipEdit->text().trimmed().isEmpty()
+        ? QStringLiteral("127.0.0.1") : ui->ipEdit->text().trimmed();
+    const quint16 port = static_cast<quint16>(ui->portSpin->value());
+
+    if (m_socket->state() != QAbstractSocket::UnconnectedState)
+        m_socket->abort();
+
+    m_myName = name;
+    m_buffer.clear();
+    m_quitting = false;
+    ui->btnLogin->setEnabled(false);
+    ui->lblLoginStatus->setText(QStringLiteral("正在连接 %1:%2 ...").arg(host).arg(port));
+    m_socket->connectToHost(host, port);
+}
+
+void ClientWindow::onConnected()
+{
+    ui->lblLoginStatus->setText(QStringLiteral("已连接，正在登录..."));
+    sendJson(Protocol::makeLogin(m_myName));
+}
+
