@@ -1,0 +1,13 @@
+﻿PASS | G01 服务器启动
+PASS | G01 客户端控件都能找到
+PASS | G02 alice 登录后切到聊天页
+PASS | G02 alice 用户列表显示 alice*
+PASS | G03 bob 登录成功
+PASS | G03 两端用户列表都更新为 alice、bob
+PASS | G04 广播消息在 alice、bob 聊天区显示
+PASS | G05 私聊在 bob 与 alice 聊天区正确显示
+PASS | G06 bob 退出后回到登录页
+PASS | G06 bob 退出后 alice 用户列表与系统消息更新
+PASS | G07 服务器停止后 alice 回到登录页并收到断线提示
+PASS | G07 断线后登录按钮恢复可用
+---- GUI 测试：通过 12 项，失败 0 项 ----
