@@ -78,3 +78,6 @@ chatroom/
 
 `code_txt/` 下 15 个 txt 是报告“代码截图”对应的源码片段，
 文件名与报告里的【代码截图 N】一一对应。
+
+`screenshots/code/` 是从 Qt Creator 中截取的核心代码截图（29 张），
+`screenshots/run/` 是服务器与客户端真实运行、终端测试输出的截图。
